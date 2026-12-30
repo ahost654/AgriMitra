@@ -1,0 +1,41 @@
+# Secrets and local environment
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# Local runtime data (preserve user privacy)
+data/agrimitra.db
+data/agrimitra.db-wal
+data/agrimitra.db-shm
+data/uploads/*
+!data/uploads/.gitkeep
+data/backups/*
+!data/backups/.gitkeep
+data/knowledge/*
+!data/knowledge/.gitkeep
+data/agrimitra.pid
+data/runtime.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

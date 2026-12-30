@@ -8,7 +8,7 @@ AgriMitra AI runs completely locally with **zero mandatory paid subscriptions**.
 | `GROQ_API_KEY` | Primary fast AI chat & Whisper speech-to-text | Optional (recommended for fast chat/STT) | Yes (rate-limited via GroqCloud) | https://console.groq.com/keys |
 | `DATA_GOV_IN_API_KEY` | Live AGMARKNET daily mandi prices | Optional (CSV import works without it) | Yes (free OGD account) | https://www.data.gov.in/ |
 | `HF_TOKEN` | Only if gated weights are needed in Google Colab | Optional | Yes | https://huggingface.co/settings/tokens |
-| `BHASHINI_API_KEY` | Optional Indian-language ASR / NMT / TTS pipeline | Optional | Yes (via Bhashini registration) | https://bhashini.gov.in/ |
+| `SARVAM_API_KEY` | Optional Indian-language STT / Translation / TTS (`saaras:v4`, `sarvam-translate:v1`, `bulbul:v3`) | Optional | Yes (free signup credits) | https://dashboard.sarvam.ai/ |
 | **Open-Meteo** | Weather forecasts & FAO-56 ET₀ | **No key needed** | Yes (non-commercial) | https://open-meteo.com/ |
 
 ## What Works Without Any API Keys?

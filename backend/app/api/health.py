@@ -109,7 +109,7 @@ def runtime_metrics() -> dict[str, Any]:
             "groq_configured": bool(s.groq_api_key.strip()),
             "gemini_configured": bool(s.gemini_api_key.strip()),
             "data_gov_configured": bool(s.data_gov_in_api_key.strip()),
-            "bhashini_configured": bool(s.bhashini_enabled and s.bhashini_api_key.strip()),
+            "sarvam_configured": bool(s.sarvam_enabled and s.sarvam_api_key.strip()),
             "open_meteo": True,
         },
     }
@@ -129,7 +129,7 @@ def dashboard_summary() -> dict[str, Any]:
             "groq": bool(s.groq_api_key.strip()),
             "gemini": bool(s.gemini_api_key.strip()),
             "data_gov": bool(s.data_gov_in_api_key.strip()),
-            "bhashini": bool(s.bhashini_enabled and s.bhashini_api_key.strip()),
+            "sarvam": bool(s.sarvam_enabled and s.sarvam_api_key.strip()),
         },
         "farms": farms,
         "recent_reports": recent_reports,

@@ -1,4 +1,4 @@
-"""Voice API endpoints: speech-to-text upload and optional Bhashini TTS/translation."""
+"""Voice API endpoints: speech-to-text upload, Sarvam AI / fallback translation & TTS."""
 
 from __future__ import annotations
 
@@ -48,14 +48,14 @@ async def transcribe_audio(
 class TTSRequest(BaseModel):
     text: str
     language: str = "te"
-    gender: str = "female"
+    speaker: str = ""
 
 
 @router.post("/synthesize")
 async def synthesize_speech(req: TTSRequest) -> dict[str, Any]:
     orch = AIOrchestrator(get_settings())
     try:
-        return await orch.bhashini.synthesize(req.text, source_lang=req.language, gender=req.gender)
+        return await orch.sarvam.synthesize(req.text, source_lang=req.language, speaker=req.speaker)
     except ProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
@@ -69,9 +69,9 @@ class TranslateRequest(BaseModel):
 @router.post("/translate")
 async def translate_text(req: TranslateRequest) -> dict[str, Any]:
     orch = AIOrchestrator(get_settings())
-    if orch.bhashini.configured:
+    if orch.sarvam.configured:
         try:
-            res = await orch.bhashini.translate(req.text, req.source_language, req.target_language)
+            res = await orch.sarvam.translate(req.text, req.source_language, req.target_language)
             return {"text": res.text, "provider": res.provider, "model": res.model}
         except ProviderError:
             pass

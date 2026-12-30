@@ -63,3 +63,41 @@ def test_orchestrator_fallback_groq_to_gemini(monkeypatch: pytest.MonkeyPatch):
     res = asyncio.run(orch.chat_complete([{"role": "user", "content": "Hello"}]))
     assert res.provider == "gemini"
     assert res.text == "Grounded fallback reply"
+
+
+def test_sarvam_language_provider_mapping_and_translate(monkeypatch: pytest.MonkeyPatch):
+    from backend.app.providers.sarvam_provider import SarvamProvider, to_sarvam_lang
+
+    assert to_sarvam_lang("te") == "te-IN"
+    assert to_sarvam_lang("or") == "od-IN"
+    assert to_sarvam_lang("auto") == "unknown"
+
+    s = get_settings()
+    s.sarvam_enabled = True
+    s.sarvam_api_key = "test_sarvam_key_123456"
+    prov = SarvamProvider(s)
+    assert prov.configured is True
+
+    class DummyResp:
+        status_code = 200
+        text = '{"translated_text": "నమస్కారం"}'
+
+        def json(self):
+            return {"translated_text": "నమస్కారం"}
+
+    class DummyClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        async def post(self, *_a, **_kw):
+            return DummyResp()
+
+    import httpx
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **_kw: DummyClient())
+    res = asyncio.run(prov.translate("Hello", "en", "te"))
+    assert res.provider == "sarvam"
+    assert res.text == "నమస్కారం"

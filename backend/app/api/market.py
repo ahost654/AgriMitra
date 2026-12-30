@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 
 from ..config import get_settings
 from ..providers import ProviderError
-from ..providers.data_gov_provider import fetch_agmarknet_prices, import_market_csv, query_cached_prices
+from ..providers.data_gov_provider import (
+    export_market_csv,
+    fetch_agmarknet_prices,
+    import_market_csv,
+    market_csv_template,
+    query_cached_prices,
+)
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 
@@ -56,3 +62,46 @@ async def import_csv(file: UploadFile = File(...)) -> dict[str, Any]:
         return {"imported": count, "source": "csv-import"}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"CSV import failed: {exc}")
+
+
+@router.get("/export-csv")
+async def export_csv(
+    commodity: str = Query(default=""),
+    state: str = Query(default=""),
+    district: str = Query(default=""),
+    limit: int = Query(default=200, ge=1, le=200),
+    live: bool = Query(default=False),
+) -> Response:
+    if live:
+        try:
+            res = await fetch_agmarknet_prices(
+                get_settings(),
+                state=state,
+                district=district,
+                commodity=commodity,
+                limit=min(100, limit),
+                response_format="csv",
+            )
+            csv_body = res.get("csv_text") or export_market_csv(
+                commodity=commodity, state=state, district=district, limit=limit
+            )
+        except ProviderError as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+    else:
+        csv_body = export_market_csv(
+            commodity=commodity, state=state, district=district, limit=limit
+        )
+    return Response(
+        content=csv_body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="market_prices.csv"'},
+    )
+
+
+@router.get("/template-csv")
+def download_csv_template() -> Response:
+    return Response(
+        content=market_csv_template(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="market_prices_template.csv"'},
+    )

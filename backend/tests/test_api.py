@@ -98,6 +98,67 @@ def test_market_csv_import():
     assert len(prices) == 1
     assert prices[0]["modal_price"] == 7150.0
 
+    exp = client.get("/api/market/export-csv?commodity=Cotton")
+    assert exp.status_code == 200
+    assert "text/csv" in exp.headers["content-type"]
+    assert "Cotton" in exp.text
+    assert "7150.0" in exp.text
+
+    tpl = client.get("/api/market/template-csv")
+    assert tpl.status_code == 200
+    assert "State,District,Market,Commodity" in tpl.text
+
+
+def test_soil_report_crud_and_numeric_coercion(monkeypatch):
+    client = TestClient(create_app())
+    # Manual create, update, delete
+    created = client.post(
+        "/api/soil/reports",
+        json={"ph": 5.2, "nitrogen": 200, "organic_carbon": 0.4, "confirmed_by_user": True},
+    )
+    assert created.status_code == 200
+    rep = created.json()["report"]
+    assert rep["ph"] == 5.2
+    assert any("Acidic soil" in rec for rec in rep["recommendations"])
+    assert any("Low Organic Carbon" in rec for rec in rep["recommendations"])
+
+    rid = rep["id"]
+    upd = client.put(f"/api/soil/reports/{rid}", json={"ph": 6.8, "confirmed_by_user": True})
+    assert upd.status_code == 200
+    assert upd.json()["report"]["ph"] == 6.8
+
+    # Extraction with string numeric values from AI should coerce cleanly
+    async def fake_extract(self, _img):
+        return {
+            "lab_name": "Test Lab",
+            "sample_date": "2026-12-30",
+            "ph": "6.5",
+            "nitrogen": "215 kg/ha",
+            "phosphorus": "18",
+            "potassium": "190",
+            "organic_carbon": "0.45%",
+            "electrical_conductivity": "0.38 dS/m",
+            "micronutrients": {"zinc": 0.6},
+            "_provider": "gemini",
+            "_model": "gemini-test",
+        }
+
+    from backend.app.services.ai_orchestrator import AIOrchestrator
+
+    monkeypatch.setattr(AIOrchestrator, "extract_soil_report", fake_extract)
+    img = _make_jpeg_bytes()
+    ext = client.post("/api/soil/extract", files={"file": ("soil.jpg", img, "image/jpeg")})
+    assert ext.status_code == 200
+    er = ext.json()["report"]
+    assert er["ph"] == 6.5
+    assert er["nitrogen"] == 215.0
+    assert er["organic_carbon"] == 0.45
+    assert er["confirmed_by_user"] is False
+
+    deleted = client.delete(f"/api/soil/reports/{rid}")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+
 
 def test_backup_validate_and_restore():
     client = TestClient(create_app())

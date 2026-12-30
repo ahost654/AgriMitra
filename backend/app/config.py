@@ -96,14 +96,13 @@ class Settings:
     agmarknet_resource_id: str = "9ef84268-d588-465a-a308-a864a43d0070"
     market_cache_ttl_hours: int = 12
 
-    bhashini_enabled: bool = False
-    bhashini_api_key: str = ""
-    bhashini_user_id: str = ""
-    bhashini_ulca_api_key: str = ""
-    bhashini_asr_service_id: str = ""
-    bhashini_nmt_service_id: str = ""
-    bhashini_tts_service_id: str = ""
-    bhashini_inference_url: str = "https://dhruva-api.bhashini.gov.in/services/inference/pipeline"
+    sarvam_enabled: bool = False
+    sarvam_api_key: str = ""
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_translate_model: str = "sarvam-translate:v1"
+    sarvam_tts_model: str = "bulbul:v3"
+    sarvam_tts_speaker: str = "shubh"
 
     stt_provider: str = "auto"
     tts_provider: str = "browser"
@@ -189,17 +188,13 @@ def load_settings() -> Settings:
             "AGMARKNET_RESOURCE_ID", "9ef84268-d588-465a-a308-a864a43d0070"
         ).strip(),
         market_cache_ttl_hours=_get_int("MARKET_CACHE_TTL_HOURS", 12, 1),
-        bhashini_enabled=_get_bool("BHASHINI_ENABLED", False),
-        bhashini_api_key=os.getenv("BHASHINI_API_KEY", "").strip(),
-        bhashini_user_id=os.getenv("BHASHINI_USER_ID", "").strip(),
-        bhashini_ulca_api_key=os.getenv("BHASHINI_ULCA_API_KEY", "").strip(),
-        bhashini_asr_service_id=os.getenv("BHASHINI_ASR_SERVICE_ID", "").strip(),
-        bhashini_nmt_service_id=os.getenv("BHASHINI_NMT_SERVICE_ID", "").strip(),
-        bhashini_tts_service_id=os.getenv("BHASHINI_TTS_SERVICE_ID", "").strip(),
-        bhashini_inference_url=os.getenv(
-            "BHASHINI_INFERENCE_URL",
-            "https://dhruva-api.bhashini.gov.in/services/inference/pipeline",
-        ).strip(),
+        sarvam_enabled=_get_bool("SARVAM_ENABLED", False),
+        sarvam_api_key=os.getenv("SARVAM_API_KEY", "").strip(),
+        sarvam_base_url=os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").rstrip("/"),
+        sarvam_stt_model=os.getenv("SARVAM_STT_MODEL", "saaras:v4").strip(),
+        sarvam_translate_model=os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1").strip(),
+        sarvam_tts_model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip(),
+        sarvam_tts_speaker=os.getenv("SARVAM_TTS_SPEAKER", "shubh").strip(),
         stt_provider=os.getenv("STT_PROVIDER", "auto").strip().lower(),
         tts_provider=os.getenv("TTS_PROVIDER", "browser").strip().lower(),
         max_upload_mb=_get_int("MAX_UPLOAD_MB", 5, 1),
@@ -234,13 +229,12 @@ EDITABLE_ENV_KEYS = {
     "AI_FALLBACK_ENABLED",
     "ALLOW_PAID_PROVIDER_FALLBACK",
     "DATA_GOV_IN_API_KEY",
-    "BHASHINI_ENABLED",
-    "BHASHINI_API_KEY",
-    "BHASHINI_USER_ID",
-    "BHASHINI_ULCA_API_KEY",
-    "BHASHINI_ASR_SERVICE_ID",
-    "BHASHINI_NMT_SERVICE_ID",
-    "BHASHINI_TTS_SERVICE_ID",
+    "SARVAM_ENABLED",
+    "SARVAM_API_KEY",
+    "SARVAM_STT_MODEL",
+    "SARVAM_TRANSLATE_MODEL",
+    "SARVAM_TTS_MODEL",
+    "SARVAM_TTS_SPEAKER",
     "STT_PROVIDER",
     "TTS_PROVIDER",
     "MAX_UPLOAD_MB",

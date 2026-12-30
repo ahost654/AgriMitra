@@ -10,9 +10,9 @@ from typing import Any, AsyncIterator
 from ..config import Settings
 from ..database import log_ai_usage
 from ..providers import AIResponse, ProviderError, ProviderNotConfiguredError
-from ..providers.bhashini_provider import BhashiniProvider
 from ..providers.gemini_provider import GeminiProvider
 from ..providers.groq_provider import GroqProvider
+from ..providers.sarvam_provider import SarvamProvider
 
 
 class AIOrchestrator:
@@ -20,7 +20,7 @@ class AIOrchestrator:
         self.settings = settings
         self.groq = GroqProvider(settings)
         self.gemini = GeminiProvider(settings)
-        self.bhashini = BhashiniProvider(settings)
+        self.sarvam = SarvamProvider(settings)
         self._semaphore = asyncio.Semaphore(max(1, settings.max_concurrent_ai_requests))
 
     def _chat_chain(self, preferred: str | None = None, has_images: bool = False) -> list[str]:
@@ -148,9 +148,9 @@ class AIOrchestrator:
     ) -> AIResponse:
         pref = self.settings.stt_provider
         order: list[str] = []
-        if pref in {"groq", "gemini", "bhashini"}:
+        if pref in {"groq", "gemini", "sarvam"}:
             order.append(pref)
-        for p in ("groq", "gemini", "bhashini"):
+        for p in ("groq", "gemini", "sarvam"):
             if p not in order:
                 order.append(p)
 
@@ -176,9 +176,14 @@ class AIOrchestrator:
                         )
                         log_ai_usage("gemini", res.model, "stt", "ok", res.latency_ms, res.input_tokens, res.output_tokens)
                         return res
-                    if pname == "bhashini" and self.bhashini.configured:
-                        res = await self.bhashini.transcribe(audio_bytes, source_lang=language)
-                        log_ai_usage("bhashini", res.model, "stt", "ok", res.latency_ms)
+                    if pname == "sarvam" and self.sarvam.configured:
+                        res = await self.sarvam.transcribe(
+                            audio_bytes,
+                            filename=filename,
+                            content_type=content_type,
+                            source_lang=language,
+                        )
+                        log_ai_usage("sarvam", res.model, "stt", "ok", res.latency_ms)
                         return res
                 except ProviderError as exc:
                     log_ai_usage(pname, "", "stt", "error", error_message=str(exc))
@@ -252,7 +257,7 @@ class AIOrchestrator:
             res = await self.gemini.generate(
                 [{"role": "user", "content": prompt}],
                 images=[(data_bytes, mime)],
-                max_tokens=700,
+                max_tokens=1500,
                 temperature=0.0,
                 json_mode=True,
             )
@@ -272,6 +277,8 @@ def _extract_json_object(text: str) -> dict[str, Any]:
         obj = json.loads(cleaned)
         if isinstance(obj, dict):
             return obj
+        if isinstance(obj, list) and obj and isinstance(obj[0], dict):
+            return obj[0]
     except json.JSONDecodeError:
         pass
     match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)

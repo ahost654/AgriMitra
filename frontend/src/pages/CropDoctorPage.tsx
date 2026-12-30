@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Download, FileJson, Stethoscope, Trash2, Upload } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Camera, Download, FileJson, ImagePlus, RefreshCw, Stethoscope, Trash2, Upload, X } from "lucide-react";
 import { apiFetch, compressImageToBlob } from "../lib/api";
 import type { DiagnosisReport } from "../types";
 
@@ -15,6 +15,27 @@ export const CropDoctorPage: React.FC<{ lang: string }> = ({ lang }) => {
   const [colabJson, setColabJson] = useState("");
   const [showColab, setShowColab] = useState(false);
 
+  // Camera modal state for "Take Picture"
+  const [camOpen, setCamOpen] = useState(false);
+  const [camReady, setCamReady] = useState(false);
+  const [camErr, setCamErr] = useState("");
+  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  const previews = useMemo(
+    () => files.map((f) => ({ name: f.name, url: URL.createObjectURL(f) })),
+    [files]
+  );
+
+  useEffect(() => {
+    return () => {
+      previews.forEach((p) => URL.revokeObjectURL(p.url));
+    };
+  }, [previews]);
+
   const loadReports = async () => {
     try {
       const res = await apiFetch<{ reports: DiagnosisReport[] }>("/api/crop-doctor/reports", {}, "diagnosis_reports");
@@ -28,9 +49,72 @@ export const CropDoctorPage: React.FC<{ lang: string }> = ({ lang }) => {
     loadReports();
   }, []);
 
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach((tr) => tr.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCamReady(false);
+  };
+
+  const closeCameraModal = () => {
+    stopCamera();
+    setCamOpen(false);
+    setCamErr("");
+  };
+
+  const startCamera = async (mode: "environment" | "user" = facing) => {
+    stopCamera();
+    setCamOpen(true);
+    setCamErr("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamErr("In-browser camera stream is unavailable here. Use 'Device Camera' below.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: mode, width: { ideal: 1280 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCamReady(true);
+      setFacing(mode);
+    } catch (e) {
+      setCamErr(`Could not open camera (${(e as Error).message}). You can use 'Device Camera' or 'Choose Image'.`);
+    }
+  };
+
+  useEffect(() => () => stopCamera(), []);
+
+  const addSelectedFiles = (incoming: FileList | File[] | null) => {
+    if (!incoming) return;
+    const arr = Array.from(incoming);
+    if (!arr.length) return;
+    setFiles((prev) => [...prev, ...arr].slice(0, 4));
+    setError("");
+  };
+
+  const takeSnapshot = async () => {
+    if (!videoRef.current || !camReady) return;
+    const v = videoRef.current;
+    const canvas = document.createElement("canvas");
+    canvas.width = v.videoWidth || 1280;
+    canvas.height = v.videoHeight || 720;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    const blob = await compressImageToBlob(canvas, 1280, 0.86);
+    const capturedFile = new File([blob], `crop_photo_${Date.now()}.jpg`, { type: "image/jpeg" });
+    addSelectedFiles([capturedFile]);
+    closeCameraModal();
+  };
+
   const runDiagnosis = async () => {
     if (!files.length) {
-      setError("Please select at least one crop photo.");
+      setError("Please take a picture or choose at least one crop image.");
       return;
     }
     setBusy(true);
@@ -130,7 +214,15 @@ export const CropDoctorPage: React.FC<{ lang: string }> = ({ lang }) => {
 
   return (
     <div>
-      <div className="card mb-2">
+      <div className="card mb-2 overlay-host">
+        {busy && (
+          <div className="processing-overlay" role="status" aria-live="polite">
+            <div className="spinner" />
+            <strong>Analyzing Crop Image(s)...</strong>
+            <div className="small muted">Running IPM visual diagnosis with Gemini AI...</div>
+          </div>
+        )}
+
         <div className="between">
           <div>
             <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
@@ -168,6 +260,7 @@ export const CropDoctorPage: React.FC<{ lang: string }> = ({ lang }) => {
                 accept=".json"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
+                  e.target.value = "";
                   if (f) setColabJson(await f.text());
                 }}
               />
@@ -177,15 +270,65 @@ export const CropDoctorPage: React.FC<{ lang: string }> = ({ lang }) => {
 
         <div className="grid grid-2 mt-2">
           <div>
-            <label className="field-label">Crop Photo(s) (up to 4, camera or upload)</label>
-            <input
-              className="input"
-              type="file"
-              accept="image/*"
-              multiple
-              capture="environment"
-              onChange={(e) => setFiles(Array.from(e.target.files || []))}
-            />
+            <label className="field-label">Crop Photo(s) ({files.length}/4 selected)</label>
+            <div className="row">
+              <button
+                type="button"
+                className="btn"
+                disabled={files.length >= 4 || busy}
+                onClick={() => startCamera(facing)}
+              >
+                <Camera size={16} /> Take Picture
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={files.length >= 4 || busy}
+                onClick={() => galleryInputRef.current?.click()}
+              >
+                <ImagePlus size={16} /> Choose Image
+              </button>
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  addSelectedFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <input
+                ref={nativeCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                onChange={(e) => {
+                  addSelectedFiles(e.target.files);
+                  e.target.value = "";
+                  closeCameraModal();
+                }}
+              />
+            </div>
+            {previews.length > 0 && (
+              <div className="thumb-grid">
+                {previews.map((p, idx) => (
+                  <div key={`${p.name}-${idx}`} className="thumb-item">
+                    <img src={p.url} alt={p.name} />
+                    <button
+                      type="button"
+                      className="thumb-remove"
+                      aria-label={`Remove ${p.name}`}
+                      onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <label className="field-label">Crop Hint (optional)</label>
@@ -200,6 +343,43 @@ export const CropDoctorPage: React.FC<{ lang: string }> = ({ lang }) => {
           <Upload size={16} /> {busy ? "Analyzing..." : "Analyze Crop Images"}
         </button>
       </div>
+
+      {camOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Take Crop Picture">
+          <div className="modal-card">
+            <div className="between mb-2">
+              <strong>Take Crop Picture</strong>
+              <button type="button" className="btn btn-sm" onClick={closeCameraModal}><X size={14} /> Close</button>
+            </div>
+            {camErr && <div className="banner banner-warn">{camErr}</div>}
+            <div className="camera-stage" style={{ maxHeight: 340 }}>
+              <video ref={videoRef} playsInline muted style={{ display: camReady ? "block" : "none", maxHeight: 340 }} />
+              {!camReady && !camErr && (
+                <div className="small" style={{ color: "#dcece0", padding: 36 }}>Starting camera...</div>
+              )}
+            </div>
+            <div className="row mt-2">
+              <button type="button" className="btn btn-primary" disabled={!camReady} onClick={takeSnapshot}>
+                <Camera size={16} /> Capture Photo
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => startCamera(facing === "environment" ? "user" : "environment")}
+              >
+                <RefreshCw size={15} /> Switch Camera
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => nativeCameraInputRef.current?.click()}
+              >
+                <Camera size={15} /> Device Camera
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {active && (
         <div className={compared ? "grid grid-2 mb-2" : "mb-2"}>

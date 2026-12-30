@@ -25,7 +25,8 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("DATA_GOV_IN_API_KEY", "")
-    monkeypatch.setenv("BHASHINI_ENABLED", "false")
+    monkeypatch.setenv("SARVAM_ENABLED", "false")
+    monkeypatch.setenv("SARVAM_API_KEY", "")
 
     from backend.app import config, database
 

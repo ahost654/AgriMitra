@@ -5,7 +5,9 @@ import {
   Calculator,
   CheckCircle2,
   CloudSun,
+  Download,
   Droplets,
+  Edit3,
   FlaskConical,
   Landmark,
   Sprout,
@@ -486,6 +488,7 @@ const MarketTab: React.FC = () => {
   const [prices, setPrices] = useState<any[]>([]);
   const [commodity, setCommodity] = useState("");
   const [state, setState] = useState("Telangana");
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -500,16 +503,17 @@ const MarketTab: React.FC = () => {
   useEffect(() => { load(); }, []);
 
   const refreshLive = async () => {
-    setErr(""); setMsg("");
+    setBusy(true); setErr(""); setMsg("");
     try {
       const r = await apiFetch<{ saved_records: number }>(`/api/market/refresh?state=${encodeURIComponent(state)}&commodity=${encodeURIComponent(commodity)}`, { method: "POST" });
       setMsg(`Synced ${r.saved_records} AGMARKNET records.`);
       load();
     } catch (e) { setErr((e as Error).message); }
+    finally { setBusy(false); }
   };
 
   const uploadCsv = async (f: File) => {
-    setErr(""); setMsg("");
+    setBusy(true); setErr(""); setMsg("");
     const fd = new FormData();
     fd.append("file", f);
     try {
@@ -517,6 +521,38 @@ const MarketTab: React.FC = () => {
       setMsg(`Imported ${r.imported} CSV price rows.`);
       load();
     } catch (e) { setErr((e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  const downloadCsv = async (live = false) => {
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      const qs = `commodity=${encodeURIComponent(commodity)}&state=${encodeURIComponent(state)}&live=${live}`;
+      const res = await fetch(`/api/market/export-csv?${qs}`);
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        throw new Error(j?.detail || `CSV download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = live ? "agmarknet_live_prices.csv" : "market_prices.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      if (live) {
+        setMsg("Downloaded live AGMARKNET CSV and cached records locally.");
+        load();
+      } else {
+        setMsg("Exported market prices CSV.");
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -525,17 +561,37 @@ const MarketTab: React.FC = () => {
       <div className="row mb-2">
         <input className="input" style={{ maxWidth: 180 }} placeholder="Commodity" value={commodity} onChange={(e) => setCommodity(e.target.value)} />
         <input className="input" style={{ maxWidth: 160 }} placeholder="State" value={state} onChange={(e) => setState(e.target.value)} />
-        <button className="btn btn-sm" onClick={load}>Filter</button>
-        <button className="btn btn-sm btn-primary" onClick={refreshLive}>Sync Live</button>
+        <button className="btn btn-sm" disabled={busy} onClick={load}>Filter</button>
+        <button className="btn btn-sm btn-primary" disabled={busy} onClick={refreshLive}>
+          {busy ? "Working..." : "Sync Live"}
+        </button>
+        <button className="btn btn-sm" disabled={busy} onClick={() => downloadCsv(true)}>
+          <Download size={14} /> Get Live CSV
+        </button>
+        <button className="btn btn-sm" disabled={busy || prices.length === 0} onClick={() => downloadCsv(false)}>
+          <Download size={14} /> Export CSV
+        </button>
         <label className="btn btn-sm">
           <Upload size={14} /> Import CSV
-          <input type="file" accept=".csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadCsv(f); }} />
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) uploadCsv(f);
+            }}
+          />
         </label>
+        <a className="btn btn-sm" href="/api/market/template-csv" download="market_prices_template.csv">
+          <Download size={14} /> CSV Template
+        </a>
       </div>
       {msg && <div className="banner">{msg}</div>}
       {err && <div className="banner banner-warn">{err}</div>}
       {prices.length === 0 ? (
-        <div className="small muted">No mandi prices cached yet. Configure DATA_GOV_IN_API_KEY in Settings or import an AGMARKNET CSV.</div>
+        <div className="small muted">No mandi prices cached yet. Click "Sync Live" / "Get Live CSV" (requires data.gov.in key), or import an AGMARKNET CSV using the template above.</div>
       ) : (
         <div className="table-wrap">
           <table>
@@ -569,6 +625,11 @@ const SoilTab: React.FC = () => {
   const [k, setK] = useState("");
   const [oc, setOc] = useState("");
   const [ec, setEc] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
   const load = () => apiFetch<{ reports: any[] }>("/api/soil/reports").then((r) => setReports(r.reports || [])).catch(() => {});
@@ -576,72 +637,212 @@ const SoilTab: React.FC = () => {
 
   const upload = async (f: File) => {
     setErr("");
+    setMsg("");
+    setExtracting(true);
     const fd = new FormData();
     fd.append("file", f);
     try {
-      await apiFetch("/api/soil/extract", { method: "POST", body: fd });
-      load();
-    } catch (e) { setErr((e as Error).message); }
+      const res = await apiFetch<{ message?: string }>("/api/soil/extract", { method: "POST", body: fd });
+      setMsg(res.message || "Soil values extracted. Please verify and confirm.");
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setExtracting(false);
+    }
   };
 
   const saveManual = async () => {
-    await apiFetch("/api/soil/reports", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ph: ph ? Number(ph) : null,
-        nitrogen: n ? Number(n) : null,
-        phosphorus: p ? Number(p) : null,
-        potassium: k ? Number(k) : null,
-        organic_carbon: oc ? Number(oc) : null,
-        electrical_conductivity: ec ? Number(ec) : null,
-        confirmed_by_user: true,
-      }),
+    setErr("");
+    setMsg("");
+    setSaving(true);
+    try {
+      await apiFetch("/api/soil/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ph: ph ? Number(ph) : null,
+          nitrogen: n ? Number(n) : null,
+          phosphorus: p ? Number(p) : null,
+          potassium: k ? Number(k) : null,
+          organic_carbon: oc ? Number(oc) : null,
+          electrical_conductivity: ec ? Number(ec) : null,
+          confirmed_by_user: true,
+        }),
+      });
+      setPh(""); setN(""); setP(""); setK(""); setOc(""); setEc("");
+      setMsg("Manual soil report saved.");
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEdit = (r: any) => {
+    setEditingId(r.id);
+    setEditForm({
+      lab_name: r.lab_name ?? "",
+      sample_date: r.sample_date ?? "",
+      ph: r.ph != null ? String(r.ph) : "",
+      nitrogen: r.nitrogen != null ? String(r.nitrogen) : "",
+      phosphorus: r.phosphorus != null ? String(r.phosphorus) : "",
+      potassium: r.potassium != null ? String(r.potassium) : "",
+      organic_carbon: r.organic_carbon != null ? String(r.organic_carbon) : "",
+      electrical_conductivity: r.electrical_conductivity != null ? String(r.electrical_conductivity) : "",
     });
-    setPh(""); setN(""); setP(""); setK(""); setOc(""); setEc("");
-    load();
+  };
+
+  const saveEdit = async (reportId: string) => {
+    setSaving(true);
+    setErr("");
+    try {
+      await apiFetch(`/api/soil/reports/${reportId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lab_name: editForm.lab_name || "",
+          sample_date: editForm.sample_date || "",
+          ph: editForm.ph ? Number(editForm.ph) : null,
+          nitrogen: editForm.nitrogen ? Number(editForm.nitrogen) : null,
+          phosphorus: editForm.phosphorus ? Number(editForm.phosphorus) : null,
+          potassium: editForm.potassium ? Number(editForm.potassium) : null,
+          organic_carbon: editForm.organic_carbon ? Number(editForm.organic_carbon) : null,
+          electrical_conductivity: editForm.electrical_conductivity ? Number(editForm.electrical_conductivity) : null,
+          confirmed_by_user: true,
+        }),
+      });
+      setEditingId(null);
+      setMsg("Soil report updated & confirmed.");
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="card">
+    <div className="card overlay-host">
+      {extracting && (
+        <div className="processing-overlay" role="status" aria-live="polite">
+          <div className="spinner" />
+          <strong>Processing Soil Report...</strong>
+          <div className="small muted" style={{ maxWidth: 340 }}>
+            Extracting pH, NPK, Organic Carbon, EC, and micronutrients with Gemini AI. This can take 15–35 seconds.
+          </div>
+        </div>
+      )}
+
       <div className="between mb-2">
         <h3 style={{ margin: 0 }}>Soil Report Analysis</h3>
-        <label className="btn btn-sm btn-primary">
-          <Upload size={14} /> Extract from Photo/PDF (Gemini)
-          <input type="file" accept="image/*,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+        <label className={`btn btn-sm btn-primary ${extracting ? "muted" : ""}`}>
+          <Upload size={14} /> {extracting ? "Extracting..." : "Extract from Photo/PDF (Gemini)"}
+          <input
+            type="file"
+            accept="image/*,.pdf,application/pdf"
+            hidden
+            disabled={extracting}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) upload(f);
+            }}
+          />
         </label>
       </div>
+      {msg && <div className="banner">{msg}</div>}
       {err && <div className="banner banner-warn">{err}</div>}
       <div className="grid grid-3 mb-2">
-        <input className="input" placeholder="pH (e.g., 6.8)" value={ph} onChange={(e) => setPh(e.target.value)} />
-        <input className="input" placeholder="Nitrogen (N)" value={n} onChange={(e) => setN(e.target.value)} />
-        <input className="input" placeholder="Phosphorus (P)" value={p} onChange={(e) => setP(e.target.value)} />
-        <input className="input" placeholder="Potassium (K)" value={k} onChange={(e) => setK(e.target.value)} />
-        <input className="input" placeholder="Organic Carbon %" value={oc} onChange={(e) => setOc(e.target.value)} />
-        <input className="input" placeholder="EC (dS/m)" value={ec} onChange={(e) => setEc(e.target.value)} />
+        <input className="input" type="number" step="0.1" placeholder="pH (e.g., 6.8)" value={ph} onChange={(e) => setPh(e.target.value)} />
+        <input className="input" type="number" step="0.1" placeholder="Nitrogen (N kg/ha)" value={n} onChange={(e) => setN(e.target.value)} />
+        <input className="input" type="number" step="0.1" placeholder="Phosphorus (P kg/ha)" value={p} onChange={(e) => setP(e.target.value)} />
+        <input className="input" type="number" step="0.1" placeholder="Potassium (K kg/ha)" value={k} onChange={(e) => setK(e.target.value)} />
+        <input className="input" type="number" step="0.01" placeholder="Organic Carbon %" value={oc} onChange={(e) => setOc(e.target.value)} />
+        <input className="input" type="number" step="0.01" placeholder="EC (dS/m)" value={ec} onChange={(e) => setEc(e.target.value)} />
       </div>
-      <button className="btn btn-sm" onClick={saveManual}>Add Manual Soil Report</button>
+      <button className="btn btn-sm" disabled={saving || extracting} onClick={saveManual}>
+        {saving ? "Saving..." : "Add Manual Soil Report"}
+      </button>
 
       <div className="mt-3">
-        {reports.map((r) => (
+        {reports.length === 0 ? (
+          <div className="small muted">No soil reports saved yet. Upload a Soil Health Card image/PDF or enter values manually above.</div>
+        ) : reports.map((r) => (
           <div key={r.id} className="card mb-2" style={{ background: "var(--surface-alt)" }}>
             <div className="between">
-              <strong>pH {r.ph ?? "-"} · N {r.nitrogen ?? "-"} · P {r.phosphorus ?? "-"} · K {r.potassium ?? "-"} · OC {r.organic_carbon ?? "-"}%</strong>
+              <div>
+                <strong>
+                  pH {r.ph ?? "-"} · N {r.nitrogen ?? "-"} · P {r.phosphorus ?? "-"} · K {r.potassium ?? "-"} · OC {r.organic_carbon ?? "-"}% · EC {r.electrical_conductivity ?? "-"}
+                </strong>
+                <div className="small muted">
+                  {r.lab_name || "Lab not specified"} {r.sample_date ? `· ${r.sample_date}` : ""} · Source: {r.source_model || r.source_provider}
+                </div>
+              </div>
               <div className="row">
                 <span className={`badge ${r.confirmed_by_user ? "" : "badge-warn"}`}>
                   {r.confirmed_by_user ? "Confirmed" : "Needs Confirmation"}
                 </span>
                 {!r.confirmed_by_user && (
-                  <button className="btn btn-sm btn-primary" onClick={async () => {
-                    await apiFetch(`/api/soil/reports/${r.id}`, {
-                      method: "PUT", headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ confirmed_by_user: true }),
-                    });
-                    load();
+                  <button className="btn btn-sm btn-primary" disabled={saving} onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await apiFetch(`/api/soil/reports/${r.id}`, {
+                        method: "PUT", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ confirmed_by_user: true }),
+                      });
+                      await load();
+                    } finally {
+                      setSaving(false);
+                    }
                   }}><CheckCircle2 size={13} /> Confirm</button>
                 )}
+                <button className="btn btn-sm" onClick={() => (editingId === r.id ? setEditingId(null) : startEdit(r))}>
+                  <Edit3 size={13} /> Edit
+                </button>
+                <button className="btn btn-sm btn-danger" onClick={async () => {
+                  await apiFetch(`/api/soil/reports/${r.id}`, { method: "DELETE" });
+                  if (editingId === r.id) setEditingId(null);
+                  load();
+                }}>
+                  <Trash2 size={13} />
+                </button>
               </div>
             </div>
+
+            {r.image_id && (
+              <div className="mt-2">
+                <img src={`/api/images/${r.image_id}`} alt="Soil report" style={{ maxHeight: 110, borderRadius: 8 }} />
+              </div>
+            )}
+
+            {r.micronutrients && Object.keys(r.micronutrients).length > 0 && (
+              <div className="small mt-1">
+                <strong>Micronutrients:</strong>{" "}
+                {Object.entries(r.micronutrients).map(([mk, mv]) => `${mk}: ${mv}`).join(" · ")}
+              </div>
+            )}
+
+            {editingId === r.id && (
+              <div className="card mt-2" style={{ background: "var(--surface)" }}>
+                <div className="grid grid-4">
+                  <input className="input" placeholder="Lab Name" value={editForm.lab_name} onChange={(e) => setEditForm({ ...editForm, lab_name: e.target.value })} />
+                  <input className="input" placeholder="Sample Date" value={editForm.sample_date} onChange={(e) => setEditForm({ ...editForm, sample_date: e.target.value })} />
+                  <input className="input" type="number" step="0.1" placeholder="pH" value={editForm.ph} onChange={(e) => setEditForm({ ...editForm, ph: e.target.value })} />
+                  <input className="input" type="number" step="0.1" placeholder="N" value={editForm.nitrogen} onChange={(e) => setEditForm({ ...editForm, nitrogen: e.target.value })} />
+                  <input className="input" type="number" step="0.1" placeholder="P" value={editForm.phosphorus} onChange={(e) => setEditForm({ ...editForm, phosphorus: e.target.value })} />
+                  <input className="input" type="number" step="0.1" placeholder="K" value={editForm.potassium} onChange={(e) => setEditForm({ ...editForm, potassium: e.target.value })} />
+                  <input className="input" type="number" step="0.01" placeholder="OC %" value={editForm.organic_carbon} onChange={(e) => setEditForm({ ...editForm, organic_carbon: e.target.value })} />
+                  <input className="input" type="number" step="0.01" placeholder="EC" value={editForm.electrical_conductivity} onChange={(e) => setEditForm({ ...editForm, electrical_conductivity: e.target.value })} />
+                </div>
+                <div className="row mt-2">
+                  <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => saveEdit(r.id)}>Save & Confirm</button>
+                  <button className="btn btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
+                </div>
+              </div>
+            )}
+
             <ul className="small" style={{ margin: "6px 0 0" }}>
               {(r.recommendations || []).map((rec: string, i: number) => <li key={i}>{rec}</li>)}
             </ul>

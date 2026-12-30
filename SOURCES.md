@@ -21,7 +21,7 @@ All external APIs, agricultural datasets, government schemes, and research model
 | Groq API | https://console.groq.com/docs | Primary fast text chat & Whisper speech-to-text (`whisper-large-v3-turbo`) | API key from https://console.groq.com/keys; free tier subject to rate limits. Model IDs auto-discovered via `GET /openai/v1/models`. |
 | Open-Meteo | https://open-meteo.com/ | Current weather, hourly/7-day forecasts, `et0_fao_evapotranspiration` (FAO-56 Penman-Monteith) | No API key required for non-commercial use (`https://api.open-meteo.com/v1/forecast`); ~10,000 calls/day free limit. |
 | data.gov.in / AGMARKNET | https://www.data.gov.in/ / https://agmarknet.gov.in/ | Current daily mandi prices resource `9ef84268-d588-465a-a308-a864a43d0070` | Free API key required from data.gov.in; CSV import fallback works without key. |
-| Bhashini (ULCA / Dhruva) | https://dhruva-api.bhashini.gov.in/services/inference/pipeline | Optional Indian-language ASR / NMT / TTS pipeline | Optional credentials via Bhashini developer portal; `getModelsPipeline` for service discovery. |
+| Sarvam AI | https://docs.sarvam.ai/ | Optional Indian-language STT (`saaras:v4`), Translation (`sarvam-translate:v1`), and TTS (`bulbul:v3`) API | Optional `SARVAM_API_KEY` (`api-subscription-key` header) |
 | AI4Bharat | https://github.com/AI4Bharat | Reference for Indian language models (IndicTrans2, Vistaar/IndicWhisper) | Referenced only — NO local models downloaded onto user laptop. |
 
 ## Agricultural Knowledge & Crop Parameters

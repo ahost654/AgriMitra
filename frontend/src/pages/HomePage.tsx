@@ -25,7 +25,7 @@ interface Props {
 }
 
 interface DashboardData {
-  providers_ready: { groq: boolean; gemini: boolean; data_gov: boolean; bhashini: boolean };
+  providers_ready: { groq: boolean; gemini: boolean; data_gov: boolean; sarvam: boolean };
   farms: Array<{ id: string; name: string; district: string; state: string; area_value: number; area_unit: string }>;
   recent_reports: Array<{ id: string; identified_crop: string; visible_severity: string; qualitative_confidence: string; source_mode: string; created_at: string }>;
   upcoming_reminders: Array<{ id: string; title: string; due_date: string; due_time: string; category: string }>;

@@ -21,6 +21,8 @@ export const SettingsPage: React.FC<{
   const [geminiKey, setGeminiKey] = useState("");
   const [groqKey, setGroqKey] = useState("");
   const [dataGovKey, setDataGovKey] = useState("");
+  const [sarvamKey, setSarvamKey] = useState("");
+  const [sarvamEnabled, setSarvamEnabled] = useState(false);
   const [hfToken, setHfToken] = useState("");
   const [geminiModel, setGeminiModel] = useState("");
   const [groqModel, setGroqModel] = useState("");
@@ -34,6 +36,7 @@ export const SettingsPage: React.FC<{
         apiFetch<any>("/api/settings/usage"),
       ]);
       setSettings(s);
+      setSarvamEnabled(Boolean(s.sarvam_enabled));
       setGeminiModel(s.gemini_vision_model || s.gemini_text_model || "");
       setGroqModel(s.groq_text_model || "");
       setMetrics(m);
@@ -53,10 +56,15 @@ export const SettingsPage: React.FC<{
       GEMINI_TEXT_MODEL: geminiModel,
       GEMINI_VISION_MODEL: geminiModel,
       GROQ_TEXT_MODEL: groqModel,
+      SARVAM_ENABLED: sarvamEnabled,
     };
     if (geminiKey.trim()) updates.GEMINI_API_KEY = geminiKey.trim();
     if (groqKey.trim()) updates.GROQ_API_KEY = groqKey.trim();
     if (dataGovKey.trim()) updates.DATA_GOV_IN_API_KEY = dataGovKey.trim();
+    if (sarvamKey.trim()) {
+      updates.SARVAM_API_KEY = sarvamKey.trim();
+      updates.SARVAM_ENABLED = true;
+    }
     if (hfToken.trim()) updates.HF_TOKEN = hfToken.trim();
 
     try {
@@ -66,7 +74,7 @@ export const SettingsPage: React.FC<{
         body: JSON.stringify({ updates }),
       });
       setSettings(updated);
-      setGeminiKey(""); setGroqKey(""); setDataGovKey(""); setHfToken("");
+      setGeminiKey(""); setGroqKey(""); setDataGovKey(""); setSarvamKey(""); setHfToken("");
       setMsg("Saved securely to local .env (keys remain masked and never exposed to JS).");
       loadAll();
     } catch (e) {
@@ -124,6 +132,16 @@ export const SettingsPage: React.FC<{
           <div>
             <label className="field-label">data.gov.in API Key ({settings?.data_gov_in_api_key_set ? `Saved: ${settings.data_gov_in_api_key_masked}` : "Optional"})</label>
             <input className="input" type="password" placeholder="Optional for AGMARKNET" value={dataGovKey} onChange={(e) => setDataGovKey(e.target.value)} />
+          </div>
+          <div>
+            <label className="field-label">Sarvam AI Key — Language API ({settings?.sarvam_api_key_set ? `Saved: ${settings.sarvam_api_key_masked}` : "Optional"})</label>
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <input className="input" type="password" placeholder="Optional Indic STT/TTS/Translate" value={sarvamKey} onChange={(e) => setSarvamKey(e.target.value)} />
+              <label className="row small" style={{ whiteSpace: "nowrap", cursor: "pointer" }}>
+                <input type="checkbox" checked={sarvamEnabled} onChange={(e) => setSarvamEnabled(e.target.checked)} />
+                Enabled
+              </label>
+            </div>
           </div>
           <div>
             <label className="field-label">Hugging Face Token ({settings?.hf_token_set ? `Saved: ${settings.hf_token_masked}` : "Optional"})</label>

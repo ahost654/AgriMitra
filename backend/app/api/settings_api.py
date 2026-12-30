@@ -44,13 +44,13 @@ def _serialize_settings() -> dict[str, Any]:
         "allow_paid_provider_fallback": s.allow_paid_provider_fallback,
         "data_gov_in_api_key_set": bool(s.data_gov_in_api_key),
         "data_gov_in_api_key_masked": mask_secret(s.data_gov_in_api_key),
-        "bhashini_enabled": s.bhashini_enabled,
-        "bhashini_api_key_set": bool(s.bhashini_api_key),
-        "bhashini_api_key_masked": mask_secret(s.bhashini_api_key),
-        "bhashini_user_id": s.bhashini_user_id,
-        "bhashini_asr_service_id": s.bhashini_asr_service_id,
-        "bhashini_nmt_service_id": s.bhashini_nmt_service_id,
-        "bhashini_tts_service_id": s.bhashini_tts_service_id,
+        "sarvam_enabled": s.sarvam_enabled,
+        "sarvam_api_key_set": bool(s.sarvam_api_key),
+        "sarvam_api_key_masked": mask_secret(s.sarvam_api_key),
+        "sarvam_stt_model": s.sarvam_stt_model,
+        "sarvam_translate_model": s.sarvam_translate_model,
+        "sarvam_tts_model": s.sarvam_tts_model,
+        "sarvam_tts_speaker": s.sarvam_tts_speaker,
         "stt_provider": s.stt_provider,
         "tts_provider": s.tts_provider,
         "max_upload_mb": s.max_upload_mb,
@@ -122,12 +122,16 @@ async def check_providers() -> dict[str, Any]:
         "message": "API key set" if s.data_gov_in_api_key.strip() else "Optional; CSV import works without a key.",
     }
 
-    # Bhashini
-    results["bhashini"] = {
-        "status": "configured" if orch.bhashini.configured else "disabled",
-        "configured": orch.bhashini.configured,
-        "enabled": s.bhashini_enabled,
-        "message": "Enabled" if orch.bhashini.configured else "Optional Indian-language ASR/NMT/TTS integration.",
+    # Sarvam AI (Indian-language STT / Translate / TTS)
+    results["sarvam"] = {
+        "status": "configured" if orch.sarvam.configured else "disabled",
+        "configured": orch.sarvam.configured,
+        "enabled": s.sarvam_enabled,
+        "message": (
+            f"Enabled ({s.sarvam_stt_model}, {s.sarvam_translate_model}, {s.sarvam_tts_model})"
+            if orch.sarvam.configured
+            else "Optional Sarvam AI Indian-language STT/Translate/TTS (Groq/Gemini & browser speech work without it)."
+        ),
     }
 
     # AgriChat Colab Mode B
